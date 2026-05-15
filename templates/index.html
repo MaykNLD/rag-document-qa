@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Document Q&A</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Iconos -->
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-base: #0f172a;      /* Slate 900 */
+            --bg-surface: #1e293b;   /* Slate 800 */
+            --bg-card: #334155;      /* Slate 700 */
+            --border-color: #475569; /* Slate 600 */
+            --text-main: #f8fafc;    /* Slate 50 */
+            --text-muted: #94a3b8;   /* Slate 400 */
+            --primary: #3b82f6;      /* Blue 500 */
+            --primary-hover: #2563eb;/* Blue 600 */
+            --danger: #ef4444;       /* Red 500 */
+            --danger-hover: #dc2626; /* Red 600 */
+            --success: #10b981;      /* Emerald 500 */
+            
+            --sidebar-width: 320px;
+            --header-height: 64px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+            --transition: all 0.2s ease-in-out;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* ── Layout ── */
+        .app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ── Sidebar ── */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--bg-surface);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            flex-shrink: 0;
+            transition: var(--transition);
+            z-index: 20;
+        }
+
+        .sidebar-header {
+            height: var(--header-height);
+            display: flex;
+            align-items: center;
+            padding: 0 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 700;
+            font-size: 1.25rem;
+            letter-spacing: -0.5px;
+            gap: 0.75rem;
+        }
+
+        .sidebar-header i {
+            color: var(--primary);
+            font-size: 1.5rem;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        /* Upload Zone */
+        .upload-section h3 {
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+            font-weight: 600;
+        }
+
+        .dropzone {
+            border: 2px dashed var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: var(--transition);
+            background-color: rgba(15, 23, 42, 0.3);
+            position: relative;
+        }
+
+        .dropzone:hover, .dropzone.dragover {
+            border-color: var(--primary);
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+
+        .dropzone i {
+            font-size: 2rem;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+
+        .dropzone p {
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        .dropzone input[type="file"] {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; cursor: pointer;
+        }
+
+        /* Document List */
+        .doc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .doc-item {
+            background-color: var(--bg-card);
+            border-radius: var(--radius-sm);
+            padding: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.875rem;
+            transition: var(--transition);
+            border: 1px solid transparent;
+        }
+
+        .doc-item:hover {
+            border-color: var(--border-color);
+        }
+
+        .doc-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            overflow: hidden;
+        }
+
+        .doc-info i {
+            color: var(--primary);
+        }
+
+        .doc-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 180px;
+        }
+
+        .btn-icon {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 0.25rem;
+            border-radius: 4px;
+            transition: var(--transition);
+        }
+
+        .btn-icon:hover {
+            color: var(--danger);
+            background-color: rgba(239, 68, 68, 0.1);
+        }
+
+        /* ── Main Chat Area ── */
+        .main-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            background-color: var(--bg-base);
+            position: relative;
+        }
+
+        .top-bar {
+            height: var(--header-height);
+            display: flex;
+            align-items: center;
+            padding: 0 2rem;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--bg-base);
+            gap: 1rem;
+        }
+
+        .context-selector {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        .context-selector select {
+            background-color: var(--bg-surface);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem;
+            border-radius: var(--radius-sm);
+            outline: none;
+            cursor: pointer;
+            min-width: 200px;
+        }
+
+        .context-selector select:focus {
+            border-color: var(--primary);
+        }
+
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            scroll-behavior: smooth;
+        }
+
+        /* Messages */
+        .message {
+            display: flex;
+            gap: 1rem;
+            max-width: 850px;
+            margin: 0 auto;
+            width: 100%;
+            opacity: 0;
+            transform: translateY(10px);
+            animation: fadeIn 0.3s forwards;
+        }
+
+        @keyframes fadeIn {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-weight: 600;
+        }
+
+        .avatar-ai {
+            background: linear-gradient(135deg, var(--primary), #8b5cf6);
+            color: white;
+            box-shadow: 0 2px 10px rgba(59, 130, 246, 0.3);
+        }
+
+        .avatar-user {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+        }
+
+        .msg-content {
+            flex: 1;
+            background-color: var(--bg-surface);
+            padding: 1.25rem;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+            line-height: 1.6;
+            font-size: 0.95rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .msg-user .msg-content {
+            background-color: var(--bg-card);
+            border-color: transparent;
+        }
+
+        /* Formateo de respuesta AI */
+        .msg-content p { margin-bottom: 0.75rem; }
+        .msg-content p:last-child { margin-bottom: 0; }
+        .msg-content ul, .msg-content ol { margin-left: 1.5rem; margin-bottom: 0.75rem; }
+        .msg-content li { margin-bottom: 0.25rem; }
+        
+        .sources-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .source-badge {
+            font-size: 0.7rem;
+            background-color: rgba(59, 130, 246, 0.1);
+            color: var(--primary);
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        /* Input Area */
+        .input-area {
+            padding: 1.5rem 2rem;
+            background-color: var(--bg-base);
+            border-top: 1px solid var(--border-color);
+        }
+
+        .input-wrapper {
+            max-width: 850px;
+            margin: 0 auto;
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 0.5rem;
+            transition: var(--transition);
+        }
+
+        .input-wrapper:focus-within {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+
+        textarea {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            padding: 0.5rem;
+            font-family: inherit;
+            font-size: 0.95rem;
+            resize: none;
+            outline: none;
+            min-height: 44px;
+            max-height: 200px;
+            line-height: 1.5;
+        }
+
+        textarea::placeholder {
+            color: var(--text-muted);
+        }
+
+        .btn-send {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            width: 44px;
+            height: 44px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: var(--transition);
+            flex-shrink: 0;
+            margin-left: 0.5rem;
+        }
+
+        .btn-send:hover:not(:disabled) {
+            background-color: var(--primary-hover);
+        }
+
+        .btn-send:disabled {
+            background-color: var(--bg-card);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        /* Toasts / Notifications */
+        #toast-container {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            z-index: 100;
+        }
+        
+        .toast {
+            background-color: var(--bg-surface);
+            border-left: 4px solid var(--primary);
+            color: var(--text-main);
+            padding: 1rem 1.5rem;
+            border-radius: 4px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 0.875rem;
+            animation: slideIn 0.3s forwards, fadeOut 0.3s 3s forwards;
+        }
+        
+        .toast.error { border-left-color: var(--danger); }
+        .toast.success { border-left-color: var(--success); }
+
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+
+        /* Loader */
+        .typing-indicator {
+            display: flex;
+            gap: 0.3rem;
+            padding: 0.5rem 0;
+        }
+        .typing-indicator span {
+            width: 6px;
+            height: 6px;
+            background-color: var(--text-muted);
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* Mobile adjustments */
+        .mobile-toggle {
+            display: none;
+            background: none;
+            border: none;
+            color: var(--text-main);
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+
+        @media (max-width: 768px) {
+            .mobile-toggle { display: block; }
+            .sidebar {
+                position: fixed;
+                transform: translateX(-100%);
+                box-shadow: 10px 0 20px rgba(0,0,0,0.5);
+            }
+            .sidebar.active { transform: translateX(0); }
+            .top-bar { padding: 0 1rem; }
+            .chat-container { padding: 1rem; }
+            .input-area { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <i class="ri-brain-line"></i>
+            <span>RAG Q&A</span>
+            <button class="mobile-toggle" style="margin-left: auto;" onclick="toggleSidebar()">
+                <i class="ri-close-line"></i>
+            </button>
+        </div>
+
+        <div class="sidebar-content">
+            <!-- Zona de subida -->
+            <div class="upload-section">
+                <h3>Añadir Documento</h3>
+                <div class="dropzone" id="dropzone">
+                    <i class="ri-file-upload-line"></i>
+                    <p>Arrastra un PDF/TXT aquí o haz clic para subir</p>
+                    <input type="file" id="fileInput" accept=".pdf,.txt">
+                </div>
+                <div id="upload-progress" style="display: none; margin-top: 0.5rem; font-size: 0.8rem; color: var(--primary); text-align: center;">
+                    Procesando documento...
+                </div>
+            </div>
+
+            <!-- Lista de documentos -->
+            <div class="upload-section">
+                <h3>Documentos Indexados</h3>
+                <div class="doc-list" id="docList">
+                    <!-- Los documentos se cargarán aquí dinámicamente -->
+                    <div style="text-align: center; color: var(--text-muted); font-size: 0.875rem; padding: 1rem 0;">
+                        Cargando documentos...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+        <!-- Topbar -->
+        <header class="top-bar">
+            <button class="mobile-toggle" onclick="toggleSidebar()">
+                <i class="ri-menu-line"></i>
+            </button>
+            <div class="context-selector">
+                <i class="ri-filter-3-line"></i>
+                <select id="docSelector">
+                    <option value="">Buscar en todos los documentos</option>
+                    <!-- Opciones dinámicas -->
+                </select>
+            </div>
+        </header>
+
+        <!-- Chat Area -->
+        <div class="chat-container" id="chatContainer">
+            <!-- Mensaje de bienvenida -->
+            <div class="message">
+                <div class="avatar avatar-ai"><i class="ri-robot-2-line"></i></div>
+                <div class="msg-content">
+                    <p>¡Hola! Soy tu asistente documental impulsado por Gemini 2.0 Flash.</p>
+                    <p>Sube un archivo PDF o TXT en el panel lateral y hazme cualquier pregunta. Analizaré el contenido y te responderé basándome <b>únicamente</b> en la información que proporciones.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="input-area">
+            <div class="input-wrapper">
+                <textarea id="questionInput" placeholder="Haz una pregunta sobre tus documentos..." rows="1" oninput="autoResize(this)"></textarea>
+                <button class="btn-send" id="sendBtn" onclick="askQuestion()">
+                    <i class="ri-send-plane-2-fill"></i>
+                </button>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- Contenedor para notificaciones -->
+<div id="toast-container"></div>
+
+<script>
+    // ── Utilidades de UI ──
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('active');
+    }
+
+    function autoResize(textarea) {
+        textarea.style.height = 'auto';
+        textarea.style.height = (textarea.scrollHeight < 200 ? textarea.scrollHeight : 200) + 'px';
+    }
+
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        
+        let icon = 'ri-information-line';
+        if(type === 'success') icon = 'ri-check-line';
+        if(type === 'error') icon = 'ri-error-warning-line';
+
+        toast.innerHTML = `<i class="${icon}"></i> <span>${message}</span>`;
+        container.appendChild(toast);
+        
+        setTimeout(() => {
+            if(container.contains(toast)) container.removeChild(toast);
+        }, 3500);
+    }
+
+    // Permitir enviar con Enter (sin Shift)
+    document.getElementById('questionInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            askQuestion();
+        }
+    });
+
+
+    // ── Funcionalidad del Sistema RAG ──
+
+    // 1. Cargar lista de documentos al inicio
+    async function fetchDocuments() {
+        try {
+            const res = await fetch('/documents');
+            const data = await res.json();
+            
+            const docList = document.getElementById('docList');
+            const selector = document.getElementById('docSelector');
+            
+            // Limpiar
+            docList.innerHTML = '';
+            
+            // Mantener solo la opción por defecto en el selector
+            const defaultOption = selector.options[0];
+            selector.innerHTML = '';
+            selector.appendChild(defaultOption);
+
+            if (data.total === 0) {
+                docList.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.875rem; padding: 1rem 0;">No hay documentos indexados.</div>';
+                return;
+            }
+
+            data.documents.forEach(doc => {
+                // Añadir a la lista lateral
+                const item = document.createElement('div');
+                item.className = 'doc-item';
+                item.innerHTML = `
+                    <div class="doc-info" title="${doc.filename}">
+                        <i class="ri-file-text-line"></i>
+                        <span class="doc-name">${doc.filename}</span>
+                    </div>
+                    <button class="btn-icon" onclick="deleteDocument('${doc.doc_id}')" title="Eliminar documento">
+                        <i class="ri-delete-bin-line"></i>
+                    </button>
+                `;
+                docList.appendChild(item);
+
+                // Añadir al selector superior
+                const option = document.createElement('option');
+                option.value = doc.doc_id;
+                option.textContent = doc.filename;
+                selector.appendChild(option);
+            });
+
+        } catch (error) {
+            console.error("Error cargando documentos:", error);
+            showToast("Error al conectar con el servidor", "error");
+        }
+    }
+
+    // 2. Subir documento (Manejo de Drag & Drop y Select)
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const progressDiv = document.getElementById('upload-progress');
+
+    // Efectos drag
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        dropzone.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropzone.addEventListener(eventName, () => dropzone.classList.add('dragover'), false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropzone.addEventListener(eventName, () => dropzone.classList.remove('dragover'), false);
+    });
+
+    dropzone.addEventListener('drop', handleDrop, false);
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    function handleDrop(e) {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        handleFiles(files);
+    }
+
+    async function handleFiles(files) {
+        if (files.length === 0) return;
+        const file = files[0];
+        
+        // Validar tipo
+        if (file.type !== "application/pdf" && file.type !== "text/plain" && !file.name.endsWith('.pdf') && !file.name.endsWith('.txt')) {
+            showToast("Solo se permiten archivos PDF o TXT", "error");
+            return;
+        }
+        
+        // Validar tamaño (< 20MB)
+        if (file.size > 20 * 1024 * 1024) {
+            showToast("El archivo excede el límite de 20MB", "error");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        progressDiv.style.display = 'block';
+        dropzone.style.opacity = '0.5';
+        dropzone.style.pointerEvents = 'none';
+
+        try {
+            const response = await fetch('/upload', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const result = await response.json();
+            
+            if (response.ok) {
+                showToast(`Indexado: ${result.num_chunks} fragmentos generados`, "success");
+                fetchDocuments(); // Refrescar lista
+            } else {
+                showToast(result.detail || "Error al procesar el archivo", "error");
+            }
+        } catch (error) {
+            console.error("Error subiendo archivo:", error);
+            showToast("Error de red al subir el archivo", "error");
+        } finally {
+            progressDiv.style.display = 'none';
+            dropzone.style.opacity = '1';
+            dropzone.style.pointerEvents = 'auto';
+            fileInput.value = ''; // reset
+        }
+    }
+
+    // 3. Eliminar documento
+    async function deleteDocument(docId) {
+        if(!confirm("¿Seguro que deseas eliminar este documento de la base de datos?")) return;
+        
+        try {
+            const response = await fetch(`/documents/${docId}`, { method: 'DELETE' });
+            if (response.ok) {
+                showToast("Documento eliminado correctamente", "success");
+                fetchDocuments();
+            } else {
+                const res = await response.json();
+                showToast(res.detail || "Error al eliminar", "error");
+            }
+        } catch (error) {
+            console.error("Error eliminando:", error);
+            showToast("Error de conexión", "error");
+        }
+    }
+
+    // 4. Chat: Enviar pregunta y renderizar respuesta
+    function appendMessage(sender, text, isHtml = false, sources = null) {
+        const chatContainer = document.getElementById('chatContainer');
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${sender === 'user' ? 'msg-user' : ''}`;
+        
+        let avatarHTML = '';
+        if (sender === 'user') {
+            avatarHTML = `<div class="avatar avatar-user"><i class="ri-user-line"></i></div>`;
+        } else {
+            avatarHTML = `<div class="avatar avatar-ai"><i class="ri-robot-2-line"></i></div>`;
+        }
+
+        // Convertir saltos de línea simples a <br> si es texto plano
+        let contentHTML = isHtml ? text : text.replace(/\n/g, '<br>');
+        
+        // Si hay fuentes, añadir badges
+        let sourcesHTML = '';
+        if (sources && sources.length > 0) {
+            sourcesHTML = `<div class="sources-badges">`;
+            sources.forEach(src => {
+                // Limpiar el doc_id largo para mostrar solo el nombre del archivo aproximado
+                const cleanName = src.split('_').slice(1).join('_') || src;
+                sourcesHTML += `<span class="source-badge" title="ID: ${src}"><i class="ri-file-search-line"></i> ${cleanName}</span>`;
+            });
+            sourcesHTML += `</div>`;
+        }
+
+        msgDiv.innerHTML = `
+            ${avatarHTML}
+            <div class="msg-content">
+                ${contentHTML}
+                ${sourcesHTML}
+            </div>
+        `;
+        
+        chatContainer.appendChild(msgDiv);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+        return msgDiv;
+    }
+
+    function simpleMarkdownParser(text) {
+        // Un parseo muy básico para negritas, listas y saltos
+        let html = text
+            .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>') // Negrita
+            .replace(/\n\n/g, '</p><p>') // Párrafos
+            .replace(/\n- (.*?)(?=\n|$)/g, '<li>$1</li>'); // Listas simples
+            
+        // Si hay listas creadas, envolverlas
+        if (html.includes('<li>')) {
+            html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
+        }
+        
+        return `<p>${html}</p>`;
+    }
+
+    async function askQuestion() {
+        const input = document.getElementById('questionInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const docSelector = document.getElementById('docSelector');
+        
+        const question = input.value.trim();
+        if (!question) return;
+
+        // 1. Mostrar pregunta del usuario
+        appendMessage('user', question);
+        input.value = '';
+        input.style.height = 'auto'; // reset resize
+        
+        // 2. Mostrar indicador de carga
+        const loadingMsg = appendMessage('ai', '<div class="typing-indicator"><span></span><span></span><span></span></div>', true);
+        
+        sendBtn.disabled = true;
+
+        try {
+            const reqBody = {
+                question: question,
+                n_results: 5
+            };
+            
+            if (docSelector.value) {
+                reqBody.doc_id = docSelector.value;
+            }
+
+            const response = await fetch('/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(reqBody)
+            });
+
+            const result = await response.json();
+            
+            // Eliminar loader
+            loadingMsg.remove();
+            
+            if (response.ok) {
+                // Renderizar respuesta parseada
+                const parsedContent = simpleMarkdownParser(result.answer);
+                appendMessage('ai', parsedContent, true, result.sources);
+            } else {
+                appendMessage('ai', `<i>Error: ${result.detail || "No se pudo obtener respuesta"}</i>`, true);
+            }
+
+        } catch (error) {
+            console.error("Error preguntando:", error);
+            loadingMsg.remove();
+            appendMessage('ai', `<i>Error de conexión con el servidor.</i>`, true);
+        } finally {
+            sendBtn.disabled = false;
+        }
+    }
+
+    // Inicializar
+    fetchDocuments();
+
+</script>
+</body>
+</html>
